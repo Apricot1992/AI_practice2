@@ -1,0 +1,8 @@
+mcp==1.11.0
+fastapi
+pydantic==2.11.7
+pydantic-settings==2.10.1
+uvicorn
+httpx
+starlette
+python-json-logger

@@ -1,0 +1,135 @@
+owner:
+ group: "publiccloudcompute"
+
+notify:
+ slack:
+ channelName: "mcp"
+
+setup:
+ featureFlagMap:
+ buildWhenStageRefMatches: true
+ useArtifactory: true
+
+build:
+ # artifact: Build using Dockerfile
+ artifact: mcp
+ buildType: docker
+ docker:
+ app:
+ dockerFile: Dockerfile
+
+deploy:
+ namespace: tfo
+ gslb:
+ httpsPortEnabled: true
+ lbRoutings:
+ dev:
+ cnames: [tfomcp.walmart.com]
+ stage:
+ cnames: [tfomcp.stage.walmart.com]
+ prod:
+ cnames: [tfomcp.prod.walmart.com]
+ releaseType:
+ # strategy: normal
+ rollbackOnError: true
+ waitForReady: true
+ deployTimeout: 400
+
+ helm:
+ values:
+ networking:
+ httpsEnabled: true
+ httpEnabled: true
+ httpsRedirect: true
+ pathPrefix: /
+ externalPort: 8080
+ internalPort: 8080
+ gslbdnszone: k8s.glb.us.walmart.net
+ min:
+ cpu: 2
+ memory: 512Mi
+ max:
+ cpu: 4
+ memory: 1Gi
+ scaling:
+ enabled: "true"
+ cpuPercent: 70
+ min: 1
+ max: 4
+
+ livenessProbe:
+ enabled: "true"
+ headers: application/json, text/plain, text/html
+ probeInterval: 10
+ wait: 60
+ path: "/health"
+ failureThreshold: 3
+ readinessProbe:
+ enabled: "true"
+ headers: application/json, text/plain, text/html
+ probeInterval: 10
+ wait: 60
+ path: "/health"
+
+ secrets:
+ akeyless: true
+ config:
+ akeyless:
+ path: /Prod/WCNP/homeoffice/publiccloudcompute
+ file_refresh: true
+ files:
+ - destination: env.json
+ content: tfo_mcp/{{$.kittExec.currentStage.name}}/env.json
+
+ stages:
+ - name: "dev"
+ flows: [release]
+ target:
+ - cluster_id: ["useast-dev-az-001"]
+ helm:
+ values:
+ env:
+ ENVIRONMENT: "dev"
+ WORKING_DIR: "/tmp"
+ TFO_MCP_CONSUMER_BASE_URL: "https://tfo-consumer-dev.walmart.net"
+ TFO_MCP_PINGFED_URI: "https://pfeddev.wal-mart.com"
+ metadata:
+ labels:
+ strati.appkey: MCP
+ strati.env: dev
+ - name: "stage"
+ flows: [release]
+ approvers:
+ groups:
+ - "publiccloudcompute"
+ target:
+ - cluster_id: ["eus2-stage-ahipaa01", "uswest-stage-az-hipaa001"] # scus-dev-a5
+ helm:
+ values:
+ env:
+ ENVIRONMENT: "stage"
+ WORKING_DIR: "/tmp"
+ TFO_MCP_CONSUMER_BASE_URL: "https://tfo-consumer-stage.walmart.net"
+ TFO_MCP_PINGFED_URI: "https://pfedcert.wal-mart.com"
+ metadata:
+ labels:
+ strati.appkey: MCP
+ strati.env: stage
+ - name: "prod"
+ flows: [release]
+ approvers:
+ groups:
+ - "publiccloudcompute"
+ target:
+ - cluster_id: ["uscentral-prod-az-hipaa001"]
+ helm:
+ values:
+ env:
+ ENVIRONMENT: "prod"
+ WORKING_DIR: "/tmp"
+ TFO_MCP_CONSUMER_BASE_URL: "https://tfo-consumer-prod.walmart.net"
+ TFO_MCP_PINGFED_URI: "https://pfedprod.wal-mart.com"
+ metadata:
+ labels:
+ strati.appkey: MCP
+ strati.env: prod
